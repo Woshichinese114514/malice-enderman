@@ -4,6 +4,9 @@
 
 > 这是一个偏“恶意 / 高压”的末影人玩法模组：会高速传送、拆方块、抢箱子，还会把攻击它的生物抱到高空摔下。
 
+- 仓库：<https://github.com/Woshichinese114514/malice-enderman>
+- 下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.0.0>（`maliceenderman-1.0.0.jar`）
+
 ## 环境
 
 | 项目 | 版本 |
