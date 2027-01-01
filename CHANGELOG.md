@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+### Added
+
+- 新增配置项 `cancelTargetInvulnerability`（默认 `true`）：战斗攻击前清除目标的原版无敌帧；设为 `false` 可恢复原版 10 tick 无敌帧限制。
+
+### Changed
+
+- 末影人战斗攻击默认不再受目标原版 10 tick 无敌帧限制，每次近身攻击都能造成伤害。
+
 ## 1.0.0
 
 首个公开版本，面向 Minecraft 1.20.1 / Forge 47.4.23。

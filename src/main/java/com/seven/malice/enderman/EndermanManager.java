@@ -224,6 +224,9 @@ public final class EndermanManager {
             int[] budget = {Config.BREAK_PER_TICK.get()};
             SpotResult result = tryApproach(enderman, level, state, target, budget);
             if (result == SpotResult.READY) {
+                if (Config.CANCEL_TARGET_INVULNERABILITY.get()) {
+                    target.invulnerableTime = 0;
+                }
                 enderman.doHurtTarget(target);
                 if (target.isAlive() && level.random.nextDouble() < Config.GRAB_CHANCE.get()) {
                     boolean grabbed = false;

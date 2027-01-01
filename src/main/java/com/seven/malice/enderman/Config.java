@@ -8,6 +8,9 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue GRAB_CHANCE =
             BUILDER.comment("Chance per attack to grab the victim and send them to a hazard.")
                     .defineInRange("grabChance", 0.02D, 0.0D, 1.0D);
+    public static final ForgeConfigSpec.BooleanValue CANCEL_TARGET_INVULNERABILITY =
+            BUILDER.comment("Clear the target's invulnerability frames before every combat attack so each attack can deal damage. Set to false to respect vanilla invulnerability frames.")
+                    .define("cancelTargetInvulnerability", true);
     public static final ForgeConfigSpec.IntValue TELEPORT_MIN =
             BUILDER.comment("Minimum ticks between combat teleports.")
                     .defineInRange("teleportMinTicks", 2, 1, 100);

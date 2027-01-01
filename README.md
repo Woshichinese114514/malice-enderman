@@ -5,7 +5,7 @@
 > 这是一个偏“恶意 / 高压”的末影人玩法模组：会高速传送、拆方块、抢箱子，还会把攻击它的生物抱到高空摔下。
 
 - 仓库：<https://github.com/Woshichinese114514/malice-enderman>
-- 下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.0.0>（`maliceenderman-1.0.0.jar`）
+- 下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.1.0>（`maliceenderman-1.1.0.jar`）
 
 ## 环境
 
@@ -33,7 +33,7 @@
   1. 传送到目标身边并攻击一次；
   2. 2～3 tick 后向 4～8 格外的安全位置后撤；
   3. 再过 2～3 tick 换一个方向传送到目标身边，重复。
-- 每次接近会尝试 `doHurtTarget`，伤害遵守原版 10 tick 无敌帧，所以实际掉血大约每 10 tick 一次。
+- 每次接近会尝试 `doHurtTarget`；默认配置会先清空目标的无敌帧（`cancelTargetInvulnerability`），因此每次接近都能造成伤害；设为 `false` 时遵守原版 10 tick 无敌帧，实际掉血约每 10 tick 一次。
 - 接近方向从目标周围 8 个候选位置中选取，尽量避开上一次使用的方向；候选点依次尝试，直到找到可站立 / 可打通的位置。
 - 排除目标：Boss、凋灵、末影龙、监守者、末影人自己；创造 / 旁观玩家不参与。
 - 目标死亡、消失、切维度或变为创造模式时退出战斗并恢复 AI。
@@ -115,6 +115,7 @@
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `grabChance` | `0.02` | 每次攻击触发抓取的概率（0～1） |
+| `cancelTargetInvulnerability` | `true` | 每次战斗攻击前清除目标无敌帧；`false` 则遵守原版无敌帧 |
 | `teleportMinTicks` | `2` | 战斗传送最小间隔（tick） |
 | `teleportMaxTicks` | `3` | 战斗传送最大间隔（tick） |
 | `breakBlocksPerTick` | `4` | 每 tick 最多破坏的方块数 |
@@ -130,7 +131,7 @@
 ## 安装
 
 1. 安装 Minecraft 1.20.1 与 Forge 47.4.23+。
-2. 将 `maliceenderman-1.0.0.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
+2. 将 `maliceenderman-1.1.0.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
 3. 启动游戏。生成权重数据包在进入世界时加载，修改后需重进世界或重启游戏。
 4. 整合包内可通过 `overrides/mods/` 或 `client-overrides/mods/` 分发（单人生存可只放客户端侧）。
 
@@ -144,7 +145,7 @@
 ./gradlew jar
 ```
 
-产物：`build/libs/maliceenderman-1.0.0.jar`。
+产物：`build/libs/maliceenderman-1.1.0.jar`。
 
 说明：仓库中的 Gradle wrapper 指向腾讯云 Gradle 镜像；如果所在网络访问该镜像不便，可将 `gradle/wrapper/gradle-wrapper.properties` 中的 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-8.8-bin.zip`。
 
@@ -154,6 +155,7 @@
 
 - [ ] 模组列表显示 **Malice Enderman**，世界正常加载。
 - [ ] 注视末影人使其激怒后，出现 2～3 tick 间隔的接近 / 后撤传送，且接近方向变化。
+- [ ] 与末影人战斗时，默认每次接近攻击都会掉血；将 `cancelTargetInvulnerability` 设为 `false` 后恢复约每 10 tick 一次。
 - [ ] 在低矮空间里确认末影人秒破挡路方块并掉落物品；基岩不可破，黑曜石可破。
 - [ ] 攻击末影人，多次后观察 2% 抓取：应在目标上方“剩余血量 ×1.5”格处丢下。
 - [ ] 仅注视但不攻击，确认抓取走旧的岩浆 / 高处 / 墙体危险点逻辑。
