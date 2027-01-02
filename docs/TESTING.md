@@ -5,7 +5,7 @@
 
 ## 基础加载
 
-- [ ] 启动游戏，模组列表能看到 **Malice Enderman 1.1.0**。
+- [ ] 启动游戏，模组列表能看到 **Malice Enderman 1.2.0-dev1**。
 - [ ] 首次进入世界后生成 `config/maliceenderman-common.toml`。
 - [ ] 无崩溃、无数据包加载错误。
 

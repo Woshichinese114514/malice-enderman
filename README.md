@@ -5,7 +5,8 @@
 > 这是一个偏“恶意 / 高压”的末影人玩法模组：会高速传送、拆方块、抢箱子，还会把攻击它的生物抱到高空摔下。
 
 - 仓库：<https://github.com/Woshichinese114514/malice-enderman>
-- 下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.1.0>（`maliceenderman-1.1.0.jar`）
+- 当前开发版：`1.2.0-dev1`（原版捍卫者模式，尚未完成游戏内验证，文档待同步）
+- 稳定版下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.1.0>（`maliceenderman-1.1.0.jar`）
 
 ## 环境
 
@@ -145,7 +146,7 @@
 ./gradlew jar
 ```
 
-产物：`build/libs/maliceenderman-1.1.0.jar`。
+产物：`build/libs/maliceenderman-1.2.0-dev1.jar`。
 
 说明：仓库中的 Gradle wrapper 指向腾讯云 Gradle 镜像；如果所在网络访问该镜像不便，可将 `gradle/wrapper/gradle-wrapper.properties` 中的 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-8.8-bin.zip`。
 

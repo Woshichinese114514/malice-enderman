@@ -56,7 +56,7 @@ public final class EndermanManager {
     private EndermanManager() {
     }
 
-    private static final class State {
+    static final class State {
         int phase = PHASE_APPROACH;
         int timer = 0;
         int lastDir = -1;
@@ -65,6 +65,8 @@ public final class EndermanManager {
         int dirSeed = -1;
         UUID carriedCreeper = null;
         boolean originalNoAi = false;
+        boolean defender = false;
+        int teleportFxCooldown = 0;
     }
 
     private enum SpotResult {
@@ -75,6 +77,7 @@ public final class EndermanManager {
 
     public static void clearAll() {
         STATES.clear();
+        DefenderManager.clearAll();
     }
 
     public static void tick(EnderMan enderman) {
@@ -82,15 +85,19 @@ public final class EndermanManager {
         if (!(rawLevel instanceof ServerLevel level)) {
             return;
         }
+        Entity vehicle = enderman.getVehicle();
+        if (vehicle instanceof Boat || vehicle instanceof AbstractMinecart) {
+            enderman.stopRiding();
+        }
+
+        if (DefenderManager.tick(enderman, level)) {
+            return;
+        }
+
         UUID id = enderman.getUUID();
         if (!enderman.isAlive()) {
             cleanupDead(enderman);
             return;
-        }
-
-        Entity vehicle = enderman.getVehicle();
-        if (vehicle instanceof Boat || vehicle instanceof AbstractMinecart) {
-            enderman.stopRiding();
         }
 
         LivingEntity target = effectiveTarget(enderman, level);
@@ -135,8 +142,13 @@ public final class EndermanManager {
             cleanupStale(enderman);
         }
 
-        if (enderman.getTarget() == null && !enderman.isNoAi() && !enderman.isPassenger()) {
-            idleTheft(enderman, level);
+        if (enderman.getTarget() == null && !enderman.isPassenger()) {
+            if (DefenderManager.tryEnter(enderman, level)) {
+                return;
+            }
+            if (!enderman.isNoAi()) {
+                idleTheft(enderman, level);
+            }
         }
     }
 
@@ -195,8 +207,12 @@ public final class EndermanManager {
         }
     }
 
-    private static void combatTick(EnderMan enderman, ServerLevel level, State state, LivingEntity target) {
-        if (state.carriedCreeper != null) {
+    static void combatTick(EnderMan enderman, ServerLevel level, State state, LivingEntity target) {
+        if (state.defender && state.teleportFxCooldown > 0) {
+            state.teleportFxCooldown--;
+        }
+
+        if (!state.defender && state.carriedCreeper != null) {
             Creeper creeper = findCreeperByUuid(enderman, state.carriedCreeper);
             if (creeper == null || !creeper.isAlive()) {
                 state.carriedCreeper = null;
@@ -207,7 +223,7 @@ public final class EndermanManager {
         }
 
         // A creeper within range takes priority over attacking the player.
-        if (target instanceof Player) {
+        if (!state.defender && target instanceof Player) {
             Creeper creeper = findNearbyCreeper(level, enderman, target);
             if (creeper != null && grabCreeper(enderman, state, creeper)) {
                 deliverCreeper(enderman, level, state, creeper, target);
@@ -227,7 +243,10 @@ public final class EndermanManager {
                 if (Config.CANCEL_TARGET_INVULNERABILITY.get()) {
                     target.invulnerableTime = 0;
                 }
-                enderman.doHurtTarget(target);
+                boolean hit = enderman.doHurtTarget(target);
+                if (hit && state.defender) {
+                    DefenderManager.applyTrueDamage(enderman, target);
+                }
                 if (target.isAlive() && level.random.nextDouble() < Config.GRAB_CHANCE.get()) {
                     boolean grabbed = false;
                     if (isRecentAttacker(enderman, target)) {
@@ -237,13 +256,21 @@ public final class EndermanManager {
                         grabbed = tryGrabToHazard(level, target);
                     }
                     if (grabbed) {
+                        if (state.defender) {
+                            DefenderManager.onDefenderTargetGrabbed(enderman);
+                            enderman.setTarget(null);
+                            state.phase = PHASE_APPROACH;
+                            state.timer = 0;
+                            resetApproach(state);
+                            return;
+                        }
                         enderman.getPersistentData().putLong(NBT_AGGRO_LOCK, level.getGameTime() + 40L);
                         endCombat(enderman, level, state, true);
                         return;
                     }
                 }
                 state.phase = PHASE_RETREAT;
-                state.timer = nextDelay(level.random);
+                state.timer = state.defender ? 0 : nextDelay(level.random);
                 resetApproach(state);
             } else if (result == SpotResult.WAIT) {
                 state.timer = 0;
@@ -254,13 +281,17 @@ public final class EndermanManager {
             return;
         }
 
-        Vec3 retreat = findRetreatSpot(enderman, level, target);
+        Vec3 retreat = findRetreatSpot(enderman, level, target, state.defender);
         if (retreat != null) {
-            teleportEntity(enderman, retreat.x, retreat.y, retreat.z);
+            if (state.defender) {
+                teleportDefender(enderman, state, retreat.x, retreat.y, retreat.z);
+            } else {
+                teleportEntity(enderman, retreat.x, retreat.y, retreat.z);
+            }
         }
         state.phase = PHASE_APPROACH;
         resetApproach(state);
-        state.timer = nextDelay(level.random);
+        state.timer = state.defender ? 0 : nextDelay(level.random);
     }
 
     private static void resetApproach(State state) {
@@ -291,7 +322,7 @@ public final class EndermanManager {
                 state.triedMask |= 1 << dir;
             }
 
-            SpotResult result = prepareSpot(enderman, level, target, state.pendingDir, budget);
+            SpotResult result = prepareSpot(enderman, level, target, state.pendingDir, budget, state.defender);
             if (result == SpotResult.FAIL) {
                 state.pendingDir = -1;
                 continue;
@@ -301,7 +332,11 @@ public final class EndermanManager {
             }
 
             Vec3 spot = spotFor(target, state.pendingDir);
-            teleportEntity(enderman, spot.x, spot.y, spot.z);
+            if (state.defender) {
+                teleportDefender(enderman, state, spot.x, spot.y, spot.z);
+            } else {
+                teleportEntity(enderman, spot.x, spot.y, spot.z);
+            }
             state.lastDir = state.pendingDir;
             state.pendingDir = -1;
             return SpotResult.READY;
@@ -336,7 +371,7 @@ public final class EndermanManager {
         return new Vec3(base.getX() + 0.5D + offset[0], target.getY(), base.getZ() + 0.5D + offset[1]);
     }
 
-    private static SpotResult prepareSpot(EnderMan enderman, ServerLevel level, LivingEntity target, int dir, int[] budget) {
+    private static SpotResult prepareSpot(EnderMan enderman, ServerLevel level, LivingEntity target, int dir, int[] budget, boolean defender) {
         int[] offset = DIRS[dir];
         BlockPos base = target.blockPosition();
         double x = base.getX() + 0.5D + offset[0];
@@ -355,7 +390,16 @@ public final class EndermanManager {
             AABB unit = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0D, pos.getY() + 1.0D, pos.getZ() + 1.0D);
             if (!state.getFluidState().isEmpty()) {
                 if (unit.intersects(box)) {
-                    return SpotResult.FAIL;
+                    if (!defender) {
+                        return SpotResult.FAIL;
+                    }
+                    if (!intersects(level, pos, state, box)) {
+                        continue;
+                    }
+                    if (state.getDestroySpeed(level, pos) < 0.0F) {
+                        return SpotResult.FAIL;
+                    }
+                    toBreak.add(pos.immutable());
                 }
                 continue;
             }
@@ -427,22 +471,29 @@ public final class EndermanManager {
         return false;
     }
 
-    private static Vec3 findRetreatSpot(EnderMan enderman, ServerLevel level, LivingEntity target) {
+    private static Vec3 findRetreatSpot(EnderMan enderman, ServerLevel level, LivingEntity target, boolean defender) {
         BlockPos base = target.blockPosition();
+        double min = defender ? Config.DEFENDER_RETREAT_MIN.get() : 4.0D;
+        double max = defender ? Config.DEFENDER_RETREAT_MAX.get() : 8.0D;
+        if (min > max) {
+            double tmp = min;
+            min = max;
+            max = tmp;
+        }
         for (int attempt = 0; attempt < 24; attempt++) {
             double angle = level.random.nextDouble() * Math.PI * 2.0D;
-            double distance = 4.0D + level.random.nextDouble() * 4.0D;
+            double distance = min + level.random.nextDouble() * (max - min);
             double x = base.getX() + 0.5D + Math.cos(angle) * distance;
             double z = base.getZ() + 0.5D + Math.sin(angle) * distance;
             double y = target.getY() + level.random.nextInt(3) - 1;
-            if (isFreeSpot(enderman, level, x, y, z)) {
+            if (isFreeSpot(enderman, level, x, y, z, defender)) {
                 return new Vec3(x, y, z);
             }
         }
         return null;
     }
 
-    private static boolean isFreeSpot(EnderMan enderman, ServerLevel level, double x, double y, double z) {
+    private static boolean isFreeSpot(EnderMan enderman, ServerLevel level, double x, double y, double z, boolean defender) {
         if (y < level.getMinBuildHeight() || y + 2.9D > level.getMaxBuildHeight()) {
             return false;
         }
@@ -452,6 +503,9 @@ public final class EndermanManager {
         AABB box = new AABB(x - 0.3D, y, z - 0.3D, x + 0.3D, y + 2.9D, z + 0.3D);
         if (!level.noCollision(enderman, box)) {
             return false;
+        }
+        if (defender) {
+            return true;
         }
         for (BlockPos pos : BlockPos.betweenClosed(
                 Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ),
@@ -465,12 +519,24 @@ public final class EndermanManager {
     }
 
     private static void teleportEntity(Entity entity, double x, double y, double z) {
+        teleportEntity(entity, x, y, z, true);
+    }
+
+    private static void teleportEntity(Entity entity, double x, double y, double z, boolean playFx) {
         entity.teleportTo(x, y, z);
         entity.setDeltaMovement(Vec3.ZERO);
         entity.fallDistance = 0.0F;
-        if (entity.level() instanceof ServerLevel level) {
+        if (playFx && entity.level() instanceof ServerLevel level) {
             level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 1.0F);
             level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z, 24, 0.4D, 0.6D, 0.4D, 0.1D);
+        }
+    }
+
+    private static void teleportDefender(EnderMan enderman, State state, double x, double y, double z) {
+        boolean playFx = state.teleportFxCooldown <= 0;
+        teleportEntity(enderman, x, y, z, playFx);
+        if (playFx) {
+            state.teleportFxCooldown = Config.DEFENDER_TELEPORT_FX_INTERVAL.get();
         }
     }
 
@@ -506,9 +572,10 @@ public final class EndermanManager {
         }
         releaseCreeperPassengers(enderman);
         enderman.getPersistentData().putBoolean(NBT_COMBAT, false);
+        DefenderManager.cleanupRemoved(enderman);
     }
 
-    private static void releaseCreeperPassengers(EnderMan enderman) {
+    static void releaseCreeperPassengers(EnderMan enderman) {
         for (Entity passenger : new ArrayList<>(enderman.getPassengers())) {
             if (passenger instanceof Creeper creeper) {
                 releaseCreeper(enderman, creeper, null);
@@ -612,7 +679,7 @@ public final class EndermanManager {
         creeper.getPersistentData().putLong(NBT_DELIVERED_UNTIL, level.getGameTime() + Config.CREEPER_DELIVERY_COOLDOWN.get());
         state.carriedCreeper = null;
 
-        Vec3 away = findRetreatSpot(enderman, level, target);
+        Vec3 away = findRetreatSpot(enderman, level, target, false);
         if (away != null) {
             teleportEntity(enderman, away.x, away.y, away.z);
         }

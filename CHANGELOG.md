@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0-dev1
+
+> 开发快照：原版捍卫者模式已实现并通过构建，但尚未完成游戏内验证，完整文档仍待同步。
+
+### Added
+
+- 原版捍卫者模式：空闲末影人扫描 64 格内非 `minecraft:` 命名空间生物，敌对优先；捍卫中不攻击玩家，候选清空后退出并冷却 100 tick。
+- 捍卫战斗：每 tick 传送、8～16 格后撤、动态减伤与最大血量 10% 限伤、事件拦截、25% 攻击真伤、水火冰冻免疫与清除 Buff。
+- 捍卫死亡守卫（getHealth 兜底 setHealth）与可选的 `defenderStrictSetHealth` Mixin（默认关闭）。
+- 捍卫者死亡亡语：对 64 格内候选造成无源虚空伤害并 setHealth(0)。
+
+### Known limitations
+
+- 尚未进行游戏内/开发服务器运行验证。
+- `README.md`、`docs/DESIGN.md`、`docs/TESTING.md` 尚未完整同步本版本功能。
+
 ## 1.1.0
 
 ### Added

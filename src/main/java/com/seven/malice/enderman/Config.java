@@ -45,6 +45,43 @@ public final class Config {
             BUILDER.comment("Ticks between high-value block scans for an idle enderman.")
                     .defineInRange("highValueScanIntervalTicks", 20, 1, 600);
 
+    public static final ForgeConfigSpec.IntValue DEFENDER_DETECTION_RADIUS =
+            BUILDER.comment("Radius in which an idle enderman searches for non-vanilla candidates.")
+                    .defineInRange("defenderDetectionRadius", 64, 1, 128);
+    public static final ForgeConfigSpec.IntValue DEFENDER_SCAN_INTERVAL =
+            BUILDER.comment("Ticks between defender candidate scans while idle or looking for a new target.")
+                    .defineInRange("defenderScanIntervalTicks", 10, 1, 200);
+    public static final ForgeConfigSpec.IntValue DEFENDER_COOLDOWN =
+            BUILDER.comment("Ticks during which an enderman cannot enter the defender state again after leaving it.")
+                    .defineInRange("defenderCooldownTicks", 100, 0, 12000);
+    public static final ForgeConfigSpec.IntValue DEFENDER_RETREAT_MIN =
+            BUILDER.comment("Minimum distance from the target for a defender retreat teleport.")
+                    .defineInRange("defenderRetreatMin", 8, 1, 64);
+    public static final ForgeConfigSpec.IntValue DEFENDER_RETREAT_MAX =
+            BUILDER.comment("Maximum distance from the target for a defender retreat teleport.")
+                    .defineInRange("defenderRetreatMax", 16, 1, 64);
+    public static final ForgeConfigSpec.DoubleValue DEFENDER_MAX_DAMAGE_REDUCTION =
+            BUILDER.comment("Maximum damage reduction fraction while defending.")
+                    .defineInRange("defenderMaxDamageReduction", 0.995D, 0.0D, 1.0D);
+    public static final ForgeConfigSpec.DoubleValue DEFENDER_REDUCTION_HEALTH_FRACTION =
+            BUILDER.comment("Remaining health fraction at which the maximum defender damage reduction is reached.")
+                    .defineInRange("defenderReductionHealthFraction", 0.10D, 0.01D, 1.0D);
+    public static final ForgeConfigSpec.DoubleValue DEFENDER_DAMAGE_CAP_FRACTION =
+            BUILDER.comment("Maximum fraction of the defender's maximum health that one hit may remove.")
+                    .defineInRange("defenderDamageCapFraction", 0.10D, 0.001D, 1.0D);
+    public static final ForgeConfigSpec.IntValue DEFENDER_DEATH_RADIUS =
+            BUILDER.comment("Radius of the defender deathrattle effect.")
+                    .defineInRange("defenderDeathRadius", 64, 1, 128);
+    public static final ForgeConfigSpec.DoubleValue DEFENDER_DEATH_VOID_DAMAGE =
+            BUILDER.comment("Sourceless void damage dealt to candidates by the defender deathrattle.")
+                    .defineInRange("defenderDeathVoidDamage", 1000000.0D, 0.0D, 1.0E12D);
+    public static final ForgeConfigSpec.BooleanValue DEFENDER_STRICT_SET_HEALTH =
+            BUILDER.comment("Enable the optional Mixin that clamps direct setHealth calls against a defending enderman. Defaults to false.")
+                    .define("defenderStrictSetHealth", false);
+    public static final ForgeConfigSpec.IntValue DEFENDER_TELEPORT_FX_INTERVAL =
+            BUILDER.comment("Minimum ticks between defender teleport sounds and particles.")
+                    .defineInRange("defenderTeleportFxIntervalTicks", 4, 1, 20);
+
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private Config() {

@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.seven.malice.enderman.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "maliceenderman.refmap.json",
+  "mixins": [
+    "LivingEntitySetHealthMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
