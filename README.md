@@ -5,7 +5,7 @@
 > 这是一个偏“恶意 / 高压”的末影人玩法模组：会高速传送、拆方块、抢箱子，还会把攻击它的生物抱到高空摔下。
 
 - 仓库：<https://github.com/Woshichinese114514/malice-enderman>
-- 当前开发版：`1.2.0-dev1`（原版捍卫者模式，尚未完成游戏内验证，文档待同步）
+- 当前候选版：`1.2.0-rc1`（原版捍卫者模式；已在 Forge 1.20.1-47.4.23 开发服务器完成 Mixin 开/关运行时烟测与服务器侧自动化验证；玩家测试清单见 [docs/RC1-PLAYER-TESTING.md](docs/RC1-PLAYER-TESTING.md)，完整验证项见 [docs/TESTING.md](docs/TESTING.md)）
 - 稳定版下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.1.0>（`maliceenderman-1.1.0.jar`）
 
 ## 环境
@@ -38,6 +38,22 @@
 - 接近方向从目标周围 8 个候选位置中选取，尽量避开上一次使用的方向；候选点依次尝试，直到找到可站立 / 可打通的位置。
 - 排除目标：Boss、凋灵、末影龙、监守者、末影人自己；创造 / 旁观玩家不参与。
 - 目标死亡、消失、切维度或变为创造模式时退出战斗并恢复 AI。
+
+### 原版捍卫者模式
+
+- 候选：同世界存活的非 `minecraft:` 命名空间 `LivingEntity`；玩家、所有 `EnderMan` 子类、非生物不算。模组 Boss 与被动生物都算候选，敌对优先。
+- 敌对判定：`Enemy`、`MONSTER` 分类，或当前拥有 `target`。
+- 进入条件：末影人空闲、无普通目标、不是乘客、不在捍卫冷却中；每 `defenderScanIntervalTicks`（默认 10）扫描一次，在 `defenderDetectionRadius`（默认 64 格）内找候选，有敌对候选时优先选最近的敌对候选。
+- 捍卫中：完全不把玩家设为目标、不还手、不因被玩家攻击而退出；目标跑出 64 格仍继续追，直到目标死亡、消失或切换维度。目标失效后只在 64 格内找下一个，一个都没有就退出。当前目标不是敌对时，周期扫描出现敌对候选会切到敌对候选。
+- 退出：清除目标和 `lastHurtByMob`，恢复进入前的 `NoAI`，并立刻进入 `defenderCooldownTicks`（默认 100 tick）冷却；冷却期间不进入捍卫，普通战斗和空闲搬运照常。
+- 战斗循环复用普通战斗逻辑：每 tick 最多传送一次，逼近攻击与 `defenderRetreatMin`～`defenderRetreatMax`（默认 8～16 格）后撤交替，约每 2 tick 攻击一次；传送音效 / 粒子按 `defenderTeleportFxIntervalTicks`（默认 4 tick）限频。捍卫中关闭高价值方块搬运与苦力怕投送，保留逼近拆路，以及对当前目标仍适用的 2% 抓取（`grabChance`）。
+- 减伤：按剩余血量从满血时的 0 到 `defenderReductionHealthFraction`（默认 10%）时的 `defenderMaxDamageReduction`（默认 0.995）线性变化；低于 10% 也保持 0.995。事件伤害先按此减伤，再限制单次不超过最大血量的 `defenderDamageCapFraction`（默认 10%）。
+- 直接改血：不经过伤害事件的 `setHealth` 只受每 tick 最大血量 10% 的守卫约束（`getHealth` 兜底）；开启 `defenderStrictSetHealth`（默认关闭）后，可选 Mixin 会在 `setHealth` 调用瞬间把单次下调钳制到最大血量的 10%，守卫仍会按 tick 再核对一次。
+- 自保：捍卫中免疫溺水、岩浆、冰冻、摔落伤害；每 tick 清除击退、全部药水效果、火焰与冰冻 tick；`/kill` 的 `generic_kill` 与虚空伤害（`fell_out_of_world` / `out_of_world`）不设防。
+- 25% 真伤：普通攻击命中且目标仍存活时，再按末影人当前 `ATTACK_DAMAGE` 的 25% 直接 `setHealth`，无视护甲、抗性、吸收与无敌帧；击杀走正常死亡与掉落。
+- 当前目标侧（只针对当前捍卫目标）：禁止回血、禁止新增益效果、取消 `EntityTeleportEvent`、取消 `LivingChangeTargetEvent`（禁止切换或清空目标）。仅拦 Forge 事件，不修改目标侧类。
+- 亡语：捍卫者被认定为真实死亡时触发一次。对其死亡位置 `defenderDeathRadius`（默认 64 格）内所有候选先造成无源 `fell_out_of_world` 虚空伤害（`defenderDeathVoidDamage`，默认 1,000,000），仍存活则 `setHealth(0)`，仍未死则调用 `die(fell_out_of_world)`。玩家、原版生物、末影人不受影响；直接用命令 `discard` / `remove` 不拦。
+- 可选 Mixin：`LivingEntitySetHealthMixin` 始终随 jar 加载，但只有 `defenderStrictSetHealth=true` 时才产生钳制行为；默认关闭时不影响原版 / 其它模组的 `setHealth`。
 
 ### 最小路径破坏
 
@@ -128,11 +144,23 @@
 | `highPlaceHeight` | `24` | 危险点逻辑中“高处”相对地表的抬升高度（格） |
 | `creeperDeliveryCooldownTicks` | `100` | 同一只苦力怕两次搬运之间的冷却（tick） |
 | `highValueScanIntervalTicks` | `20` | 空闲末影人扫描高价值方块的间隔（tick） |
+| `defenderDetectionRadius` | `64` | 捍卫候选搜索半径（格） |
+| `defenderScanIntervalTicks` | `10` | 空闲 / 寻找下一个目标时扫描候选的间隔（tick） |
+| `defenderCooldownTicks` | `100` | 退出捍卫后的再进入冷却（tick） |
+| `defenderRetreatMin` | `8` | 捍卫后撤最小距离（格） |
+| `defenderRetreatMax` | `16` | 捍卫后撤最大距离（格） |
+| `defenderMaxDamageReduction` | `0.995` | 减伤上限（剩余 10% 血量及以下） |
+| `defenderReductionHealthFraction` | `0.10` | 达到减伤上限的剩余血量比例 |
+| `defenderDamageCapFraction` | `0.10` | 单次事件伤害最多损失的最大血量比例 |
+| `defenderDeathRadius` | `64` | 亡语范围（格） |
+| `defenderDeathVoidDamage` | `1000000.0` | 亡语无源虚空伤害数值 |
+| `defenderStrictSetHealth` | `false` | 是否启用可选 Mixin 的即时 `setHealth` 钳制 |
+| `defenderTeleportFxIntervalTicks` | `4` | 传送音效 / 粒子最小间隔（tick） |
 
 ## 安装
 
 1. 安装 Minecraft 1.20.1 与 Forge 47.4.23+。
-2. 将 `maliceenderman-1.1.0.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
+2. 将 `maliceenderman-1.1.0.jar`（稳定版）或候选版 / 自行构建的 `maliceenderman-1.2.0-rc1.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
 3. 启动游戏。生成权重数据包在进入世界时加载，修改后需重进世界或重启游戏。
 4. 整合包内可通过 `overrides/mods/` 或 `client-overrides/mods/` 分发（单人生存可只放客户端侧）。
 
@@ -146,13 +174,13 @@
 ./gradlew jar
 ```
 
-产物：`build/libs/maliceenderman-1.2.0-dev1.jar`。
+产物：`build/libs/maliceenderman-1.2.0-rc1.jar`。
 
 说明：仓库中的 Gradle wrapper 指向腾讯云 Gradle 镜像；如果所在网络访问该镜像不便，可将 `gradle/wrapper/gradle-wrapper.properties` 中的 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-8.8-bin.zip`。
 
 ## 测试清单
 
-详见 [docs/TESTING.md](docs/TESTING.md)。快速验证：
+详见 [docs/TESTING.md](docs/TESTING.md)；参与 `1.2.0-rc1` 玩家测试请看 [docs/RC1-PLAYER-TESTING.md](docs/RC1-PLAYER-TESTING.md)。快速验证：
 
 - [ ] 模组列表显示 **Malice Enderman**，世界正常加载。
 - [ ] 注视末影人使其激怒后，出现 2～3 tick 间隔的接近 / 后撤传送，且接近方向变化。
@@ -165,6 +193,14 @@
 - [ ] 末影人无法进入船 / 矿车。
 - [ ] 双箱子会被跳过；宠物、牲畜搬运尚未实现。
 
+捍卫者模式快速验证（完整清单见 TESTING.md）：
+
+- [ ] 只放原版生物不触发捍卫；放置模组敌对 / 被动生物后，空闲末影人进入捍卫并优先敌对。
+- [ ] 捍卫中玩家攻击不切目标、不退出，伤害每击被限制在最大血量 10%。
+- [ ] 目标跑出 64 格仍被追；目标消失后 64 格内无候选时退出并冷却 100 tick。
+- [ ] 后撤 / 减伤数值：满血无减伤，10% 血量及以下减伤 99.5%。
+- [ ] `/kill` 与虚空伤害可杀死捍卫者并触发亡语；`defenderStrictSetHealth=true` 可即时钳制直接 `setHealth`。
+
 ## 目录结构
 
 ```text
@@ -173,10 +209,14 @@ src/main/java/com/seven/malice/enderman/
 ├── Config.java                  ForgeConfigSpec 配置定义
 ├── EndermanEventHandler.java    Forge 事件监听（tick、骑乘、服务器停止）
 ├── EndermanManager.java         战斗状态机、抓取、苦力怕搬运、危险点逻辑
-└── HighValueBlocks.java         高价值方块识别与搬运
+├── DefenderManager.java         捍卫者候选 / 状态 / 减伤 / 亡语 / 真伤
+├── DefenderEventHandler.java    捍卫者事件拦截（伤害、死亡、回血、效果、传送、切换目标等）
+├── HighValueBlocks.java         高价值方块识别与搬运
+└── mixin/LivingEntitySetHealthMixin.java  可选 setHealth 钳制（默认关闭）
 
 src/main/resources/
 ├── META-INF/mods.toml
+├── maliceenderman.mixins.json  Mixin 配置（注入类始终加载）
 ├── assets/maliceenderman/lang/  中英文名称
 └── data/maliceenderman/forge/biome_modifier/  生成权重数据包
 

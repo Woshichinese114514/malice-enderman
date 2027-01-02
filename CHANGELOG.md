@@ -1,20 +1,24 @@
 # Changelog
 
-## 1.2.0-dev1
+## 1.2.0-rc1
 
-> 开发快照：原版捍卫者模式已实现并通过构建，但尚未完成游戏内验证，完整文档仍待同步。
+> 发布候选：原版捍卫者模式。与 `1.2.0-dev1` 为同一份功能代码，仅提升版本号并同步文档；2027-01-02 在 Forge 1.20.1-47.4.23 开发服务器完成 Mixin 开/关运行时烟测与服务器侧自动化行为验证。README / DESIGN / TESTING 已同步；玩家测试清单见 `docs/RC1-PLAYER-TESTING.md`。客户端渲染、真实玩家交互与整合包联调仍需人工验证（完整清单见 `docs/TESTING.md`）。
 
 ### Added
 
 - 原版捍卫者模式：空闲末影人扫描 64 格内非 `minecraft:` 命名空间生物，敌对优先；捍卫中不攻击玩家，候选清空后退出并冷却 100 tick。
-- 捍卫战斗：每 tick 传送、8～16 格后撤、动态减伤与最大血量 10% 限伤、事件拦截、25% 攻击真伤、水火冰冻免疫与清除 Buff。
+- 捍卫战斗：每 tick 传送、8～16 格后撤、动态减伤与最大血量 10% 限伤、事件拦截、25% 攻击真伤、溺水 / 岩浆 / 冰冻 / 摔落免疫与清除 Buff。
 - 捍卫死亡守卫（getHealth 兜底 setHealth）与可选的 `defenderStrictSetHealth` Mixin（默认关闭）。
 - 捍卫者死亡亡语：对 64 格内候选造成无源虚空伤害并 setHealth(0)。
 
+### Testing
+
+- 玩家测试清单与反馈模板见 `docs/RC1-PLAYER-TESTING.md`；完整人工 / 自动化验证项见 `docs/TESTING.md`，问题反馈到 [GitHub Issues](https://github.com/Woshichinese114514/malice-enderman/issues)。
+
 ### Known limitations
 
-- 尚未进行游戏内/开发服务器运行验证。
-- `README.md`、`docs/DESIGN.md`、`docs/TESTING.md` 尚未完整同步本版本功能。
+- 客户端渲染、真实玩家交互、旧功能完整回归与整合包联调尚未完成人工验证；服务器侧自动化验证覆盖范围见 `docs/TESTING.md`。
+- 目标侧 `teleportTo` / 直接改 target 等非 Forge 路径不拦截；直接 `discard` / `remove` 无法拦截。
 
 ## 1.1.0
 

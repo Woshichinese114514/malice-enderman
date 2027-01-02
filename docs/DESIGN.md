@@ -2,12 +2,12 @@
 
 ## 总体架构
 
-- 模组仅包含服务端逻辑，没有自定义方块、物品或实体。
-- 两个 Forge 事件入口：
-  - `LivingEvent.LivingTickEvent`：服务端每 tick 驱动每只末影人状态机；
-  - `EntityMountEvent`：取消末影人登上船 / 矿车的操作。
-- 生成权重通过 Forge 数据驱动 biome modifier JSON 实现，不写 Mixin。
-- 每只末影人的战斗状态保存在内存 `Map<UUID, State>`，同时在实体持久化 NBT 中记录一个战斗标记，用于在世界重载时清理或恢复状态。
+- 模组仅包含服务端逻辑，没有自定义方块、物品或实体；唯一的 Mixin 只转换原版 `LivingEntity.setHealth`，且在客户端 / 非捍卫者上无行为。
+- Forge 事件入口：
+  - `EndermanEventHandler`：`LivingEvent.LivingTickEvent`（每 tick 驱动末影人状态机）、`EntityMountEvent`（取消末影人上船 / 矿车）、`ServerStoppedEvent`（清空内存状态）；
+  - `DefenderEventHandler`：捍卫者伤害、死亡、摔落、击退、呼吸、回血、药水效果、传送与切换目标事件（见下文事件表）。
+- 生成权重通过 Forge 数据驱动 biome modifier JSON 实现，不写 Mixin；Mixin 仅用于可选的 `defenderStrictSetHealth`（`LivingEntitySetHealthMixin`，配置位于 `maliceenderman.mixins.json`，类始终随 jar 加载）。
+- 末影人状态保存在内存 `EndermanManager.STATES` 与 `DefenderManager.STATES`，同时在实体持久化 NBT 中记录战斗 / 捍卫标记，用于世界重载时清理或恢复。
 - 配置使用 `ForgeConfigSpec`，文件为 `config/maliceenderman-common.toml`。
 
 ## 目标判定
@@ -105,6 +105,77 @@
 - `EntityMountEvent`（仅上台方向）取消：末影人 +（`Boat` 或 `AbstractMinecart` 及其子类）。
 - 每 tick 兜底：如果末影人的 `getVehicle()` 是以上两类，立即 `stopRiding()`。
 
+## 原版捍卫者模式
+
+### 候选与敌对判定
+
+- 候选：与末影人同世界、存活且未移除、不是 `Player`、不是 `EnderMan` 子类，并且 `BuiltInRegistries.ENTITY_TYPE` 的命名空间不是 `minecraft` 的 `LivingEntity`。模组 Boss 与被动生物都算候选。
+- 敌对：`instanceof Enemy`、`MobCategory.MONSTER`，或 `Mob#getTarget() != null`。
+- 扫描用 `level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(radius), ...)` 并通过 `distanceToSqr(owner) <= radius²` 做球面过滤；有敌对候选时返回最近的敌对候选，否则返回最近的任意候选。
+
+### 进入、退出与冷却
+
+- `DefenderManager.tryEnter` 只在 `EndermanManager.tick` 的空闲分支（`getTarget() == null && !isPassenger()`）被调用。条件：存活、未移除、不是乘客、没有普通目标、当前不在捍卫、`gameTime >= MaliceEndermanDefenderCooldown`、`gameTime >= MaliceEndermanDefenderNextScan`。每次实际扫描都把 `MaliceEndermanDefenderNextScan` 推进 `defenderScanIntervalTicks`。
+- 进入时记录 `originalNoAi`、`baseline = 当前血量`、目标 UUID；设置 `NoAI=true` 与目标，清空 `lastHurtByMob`、全部药水效果、火焰与冰冻 tick，并释放苦力怕乘客。
+- 捍卫中每 tick：
+  1. `applyHealthGuard` 校正血量；
+  2. 若血量 ≤ 0，走 `finishDeath`（亡语 + 移除状态 + `die(generic)`）；
+  3. 保持 `NoAI`，清空药水效果、火焰 tick 与冰冻 tick；
+  4. 先按 `MaliceEndermanDefenderTarget` 查找存活候选，再回退到 `enderman.getTarget()`；目标失效时清空目标并只在 64 格内重新找候选，找不到就 `exitDefender`；
+  5. 当前目标非敌对时，每 `defenderScanIntervalTicks` 扫描一次敌对候选并切换；
+  6. 复用 `EndermanManager.combatTick` 执行逼近 / 后撤 / 攻击。
+- `exitDefender` 写入 `cooldown = gameTime + defenderCooldownTicks`，清除内存状态与 NBT 目标，恢复 `originalNoAi`，清空目标与 `lastHurtByMob`，释放苦力怕乘客。冷却期间 `tryEnter` 返回 false，但普通战斗分支与空闲搬运照常。
+- 目标跑出 64 格不会导致退出：`resolveTrackedTarget` 只要求目标存活且仍是候选，不检查距离；目标死亡 / 消失 / 换维度后才进入“找下一个或退出”的流程。
+
+### 战斗循环与 25% 真伤
+
+- `EndermanManager.combatTick` 通过 `State.defender` 切换差异：捍卫时计时器恒为 0（每 tick 行动一次）；后撤距离使用 `defenderRetreatMin/Max`（默认 8～16）并允许流体 / 空中落点（`isFreeSpot` 在 defender 时只检查建筑高度与碰撞）；传送音效 / 粒子由 `teleportFxCooldown` 按 `defenderTeleportFxIntervalTicks` 限频。
+- 捍卫中不执行苦力怕投送与高价值搬运；保留 `prepareSpot` 拆路和 `grabChance` 触发、对当前目标的抓取。
+- 逼近成功后的顺序：可选清空目标 `invulnerableTime` → `enderman.doHurtTarget(target)` → 若命中且目标仍存活，`DefenderManager.applyTrueDamage` 读取末影人当前 `ATTACK_DAMAGE`，对目标执行 `setHealth(max(0, health - 0.25 * attack))`；血量归零且目标未移除时调用 `target.die(mobAttack)`。普通攻击已经击杀目标时不再补真伤。
+- 每 tick 最多一次传送由 `combatTick` 每 tick 只执行一个阶段（逼近或后撤）保证；逼近与后撤交替，因此默认每 2 tick 攻击一次。
+
+### 减伤、限伤与直接改血守卫
+
+```text
+LivingAttackEvent(HIGHEST) → onDefenderAttack
+  豁免来源（generic_kill / fell_out_of_world）→ bypassGuard=true，放行
+  免疫来源（DROWNING / LAVA / FREEZING / FALL）→ 取消事件
+LivingDamageEvent(LOWEST) → onDefenderDamaged
+  豁免来源 → bypassGuard=true，原样返回
+  R = maxReduction * (1 - health / maxHealth) / (1 - threshold)  （health >= maxHealth 时为 0）
+      health <= maxHealth * threshold 时 R = maxReduction
+  result = min(amount * (1 - R), maxHealth * defenderDamageCapFraction)
+  state.eventLoss += result
+```
+
+- 每 tick `applyHealthGuard`：若本 tick 由豁免伤害设置了 `bypassGuard`，直接把当前血量作为新 baseline；否则比较 `baseline - current` 与 `eventLoss + maxDamage`，超出部分回写 `baseline - allowedLoss` 并重置。这样事件伤害按减伤后的结果生效，同时把同一 tick 内绕过事件的额外掉血合并到最多最大血量 10%。
+- `clampSetHealthForMixin`（可选 Mixin 调用）：仅服务端、目标为 `EnderMan`、`newHealth < 当前血量`、`defenderStrictSetHealth` 开启、处于捍卫且未豁免时，返回 `max(newHealth, 当前血量 - 最大血量 * defenderDamageCapFraction)`；否则原样返回。
+- 开启 Mixin 时 `setHealth` 在调用瞬间被钳制，守卫下一 tick 仍会再核对一次；关闭 Mixin 时直接 `setHealth` 要到下一 tick 才由守卫修正。`/kill` 与虚空不会经过钳制。
+
+### 事件拦截（`DefenderEventHandler`）
+
+| 事件 | 优先级 | 行为 |
+| --- | --- | --- |
+| `LivingAttackEvent` | HIGHEST | 捍卫者：免疫来源取消；记录豁免来源 |
+| `LivingDamageEvent` | LOWEST | 捍卫者：豁免放行，其它按减伤 / 限伤改写 |
+| `LivingDeathEvent` | LOWEST | 捍卫者：未豁免且血量 > 0 时取消；血量归零时执行守卫后再决定；真实死亡触发亡语并移除状态；豁免来源直接死亡并触发亡语 |
+| `LivingFallEvent` / `LivingKnockBackEvent` | HIGHEST | 捍卫者取消（免疫摔落、清击退） |
+| `LivingBreatheEvent` | HIGHEST | 捍卫者保持可呼吸 / 可回气 |
+| `MobEffectEvent.Applicable` | LOWEST | 捍卫者拒绝所有效果；当前目标且效果为 beneficial 时拒绝 |
+| `LivingHealEvent` | HIGHEST | 当前捍卫目标禁止回血 |
+| `EntityTeleportEvent` | HIGHEST | 当前捍卫目标取消 |
+| `LivingChangeTargetEvent` | HIGHEST | 当前捍卫目标取消（禁止切换 / 清空） |
+| tick（`applyPassives`） | - | 每 tick `removeAllEffects`、火焰 / 冰冻 tick 清零 |
+
+- 目标侧判断 `isCurrentDefenderTarget` 遍历 `DefenderManager.STATES`：目标 UUID 与记录的捍卫目标一致，且对应末影人仍在同世界、未移除、处于捍卫状态。
+- 目标侧的 `teleportTo`、直接 `setHealth` 与直接字段修改不经过 Forge 事件，按设计不拦截。
+
+### 亡语
+
+- `triggerDeathrattle` 用 `state.deathrattleDone` 保证每次进入捍卫只触发一次。
+- 范围：死者位置 `defenderDeathRadius`（默认 64）球面内的全部候选。对每个候选：`hurt(fellOutOfWorld, defenderDeathVoidDamage)` → 仍 `isAlive` 则 `setHealth(0)` → 仍未移除则 `die(fellOutOfWorld)`。玩家、原版生物、其它末影人不满足候选条件，不受影响。
+- 豁免死亡（`/kill` 的 `generic_kill`、虚空）在 `onDefenderDeath` 中直接触发亡语后放行死亡；非豁免路径在 `LivingDeathEvent` 取消 / 守卫后，由 `finishDeath` 触发亡语并 `die(generic)`。
+
 ## 持久化键
 
 实体 ForgeData 中使用以下键（全部带 `MaliceEnderman` 前缀，避免与其它模组冲突）：
@@ -116,6 +187,11 @@
 | `MaliceEndermanNextTheftScan` | long | 下一次高价值方块扫描时间 |
 | `MaliceEndermanTheftCooldown` | long | 高价值方块搬运冷却截止时间 |
 | `MaliceEndermanDeliveredUntil` | long | 该苦力怕被搬运后的冷却截止时间（记录在苦力怕身上） |
+| `MaliceEndermanDefender` | boolean | 世界保存时是否在捍卫状态，重载时用于恢复 / 清理 |
+| `MaliceEndermanDefenderTarget` | UUID | 当前捍卫目标 |
+| `MaliceEndermanDefenderCooldown` | long | 再次进入捍卫的冷却截止时间（游戏 tick） |
+| `MaliceEndermanDefenderOriginalNoAi` | boolean | 进入捍卫前的 NoAI 状态，退出时恢复 |
+| `MaliceEndermanDefenderNextScan` | long | 下一次候选扫描的游戏 tick |
 
 ## 已知风险
 
@@ -124,3 +200,10 @@
 - 双箱子、宠物、牲畜搬运尚未实现。
 - 高空摔落对飞行生物、带缓降 / 水桶 / 鞘翅的目标不一定致命；这是原版规则决定的结果。
 - 清除目标无敌帧会同时清掉该实体当时剩余的无敌时间，因此附近其它来源的伤害也可能在原本的无敌窗口内生效；关闭 `cancelTargetInvulnerability` 可避免这一点。
+- 可选 Mixin 配置 `maliceenderman.mixins.json` 的 `required: true`，注入类始终随 jar 加载；若后续升级 Minecraft / Forge 导致 `LivingEntity.setHealth(F)V` 签名或注入点变化，可能导致启动失败，需要先跑运行时烟测。
+- 直接 `discard` / `remove` 目标无法拦截；关闭 Mixin 时同一 tick 内多次直接 `setHealth` 会被守卫合并为最多 10% 最大血量，开启 Mixin 时每次调用即时钳制、守卫仍按 tick 再合并一次。
+- 其它模组若在更高优先级取消死亡并留下 0 血，下一 tick 的捍卫守卫可能把 0 血按“允许死亡”收尾并触发亡语，需要在兼容性测试中确认。
+- `cleanupRemoved` 在玩家侧移除时不主动清 NBT，以支持区块卸载 / 重载后恢复；若测试发现死亡或丢弃后异常恢复捍卫，优先检查这里。
+- 目标侧只拦 Forge 事件：`teleportTo`、直接 `setHealth`、直接改 target 不会被拦；捍卫中玩家不是候选，因此抓玩家 / 苦力怕投送 / 高价值搬运都不活跃。
+- 火伤边界：只取消 `LAVA` 与 `DROWN` / `FREEZE` / 摔落；普通 `IN_FIRE` / `ON_FIRE` 仍走减伤限伤，只是每 tick 清火焰 tick。
+- 捍卫者的后撤距离按水平 8～16 格抽样，但后撤瞬间的垂直偏移（±1）与目标被击退的位移会让实测 3D 距离略小于 8（开发服务器观测约 7.7～16.5）。
