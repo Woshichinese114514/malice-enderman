@@ -5,7 +5,7 @@
 > 这是一个偏“恶意 / 高压”的末影人玩法模组：会高速传送、拆方块、抢箱子，还会把攻击它的生物抱到高空摔下。
 
 - 仓库：<https://github.com/Woshichinese114514/malice-enderman>
-- 当前候选版：`1.2.0-rc1`（原版捍卫者模式；已在 Forge 1.20.1-47.4.23 开发服务器完成 Mixin 开/关运行时烟测与服务器侧自动化验证；玩家测试清单见 [docs/RC1-PLAYER-TESTING.md](docs/RC1-PLAYER-TESTING.md)，完整验证项见 [docs/TESTING.md](docs/TESTING.md)）
+- 当前候选版：`1.2.0-rc2`（原版捍卫者模式 + 搬运高价值方块后留在原位置的嘲讽告示牌；已在 Forge 1.20.1-47.4.23 开发服务器完成 Mixin 开/关运行时烟测、服务器侧自动化验证与告示牌验证；玩家测试清单见 [docs/RC2-PLAYER-TESTING.md](docs/RC2-PLAYER-TESTING.md)，完整验证项见 [docs/TESTING.md](docs/TESTING.md)）
 - 稳定版下载：<https://github.com/Woshichinese114514/malice-enderman/releases/tag/v1.1.0>（`maliceenderman-1.1.0.jar`）
 
 ## 环境
@@ -102,7 +102,12 @@
   - 工作方块：熔炉、高炉、烟熏炉、工作台；
   - 红石相关：红石粉、红石火把、墙上的红石火把、中继器、比较器、拉杆、按钮、压力板、侦测器、普通 / 黏性活塞、阳光探测器、标靶；
   - 铁砧（含破损状态）、附魔台。
-- 搬运流程：记录方块状态与方块实体数据 → 移除原方块 → 随机选择 8～32 格外的水平位置 → 找地表落脚点（要求目标位置及上方 3 格为空气）→ 放置并恢复方块实体 → 末影人传送到目标位置上方。
+- 搬运流程：记录方块状态与方块实体数据 → 移除原方块 → 随机选择 8～32 格外的水平位置 → 找地表落脚点（要求目标位置及上方 3 格为空气）→ 放置并恢复方块实体 → 在原位置放置嘲讽告示牌 → 末影人传送到目标位置上方。
+- 嘲讽告示牌：搬运成功后，原位置会留下一个橡木告示牌，文字为：
+  - 第一行：`杂鱼玩家的东西被偷走啦！～`
+  - 第二行：`猜猜在哪里呢`
+  - 第三行：`x, y, z`（搬运后方块所在的坐标）
+  - 优先放置立式告示牌；原位置下方没有支撑时（例如被搬走的是墙上的红石火把）会尝试在相邻实心墙面上放置墙挂告示牌；仍无法放置则跳过，不影响搬运本身。
 - **限制**：双箱子会被跳过，避免拆开一半时产生物品异常；目前没有让末影人手中显示所搬方块的客户端同步。
 
 ### 苦力怕优先
@@ -160,7 +165,7 @@
 ## 安装
 
 1. 安装 Minecraft 1.20.1 与 Forge 47.4.23+。
-2. 将 `maliceenderman-1.1.0.jar`（稳定版）或候选版 / 自行构建的 `maliceenderman-1.2.0-rc1.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
+2. 将 `maliceenderman-1.1.0.jar`（稳定版）或候选版 / 自行构建的 `maliceenderman-1.2.0-rc2.jar` 放入客户端与（如使用）服务端的 `mods/` 目录。
 3. 启动游戏。生成权重数据包在进入世界时加载，修改后需重进世界或重启游戏。
 4. 整合包内可通过 `overrides/mods/` 或 `client-overrides/mods/` 分发（单人生存可只放客户端侧）。
 
@@ -174,13 +179,13 @@
 ./gradlew jar
 ```
 
-产物：`build/libs/maliceenderman-1.2.0-rc1.jar`。
+产物：`build/libs/maliceenderman-1.2.0-rc2.jar`。
 
 说明：仓库中的 Gradle wrapper 指向腾讯云 Gradle 镜像；如果所在网络访问该镜像不便，可将 `gradle/wrapper/gradle-wrapper.properties` 中的 `distributionUrl` 改为 `https://services.gradle.org/distributions/gradle-8.8-bin.zip`。
 
 ## 测试清单
 
-详见 [docs/TESTING.md](docs/TESTING.md)；参与 `1.2.0-rc1` 玩家测试请看 [docs/RC1-PLAYER-TESTING.md](docs/RC1-PLAYER-TESTING.md)。快速验证：
+详见 [docs/TESTING.md](docs/TESTING.md)；参与 `1.2.0-rc2` 玩家测试请看 [docs/RC2-PLAYER-TESTING.md](docs/RC2-PLAYER-TESTING.md)。快速验证：
 
 - [ ] 模组列表显示 **Malice Enderman**，世界正常加载。
 - [ ] 注视末影人使其激怒后，出现 2～3 tick 间隔的接近 / 后撤传送，且接近方向变化。
@@ -189,6 +194,7 @@
 - [ ] 攻击末影人，多次后观察 2% 抓取：应在目标上方“剩余血量 ×1.5”格处丢下。
 - [ ] 仅注视但不攻击，确认抓取走旧的岩浆 / 高处 / 墙体危险点逻辑。
 - [ ] 单箱、熔炉、红石粉等会被搬到 8～32 格外，箱子内容保留。
+- [ ] 搬运后原位置出现橡木告示牌，三行文字与目的坐标正确。
 - [ ] 战斗时 32 格内放苦力怕，确认被抱起送到玩家旁边。
 - [ ] 末影人无法进入船 / 矿车。
 - [ ] 双箱子会被跳过；宠物、牲畜搬运尚未实现。

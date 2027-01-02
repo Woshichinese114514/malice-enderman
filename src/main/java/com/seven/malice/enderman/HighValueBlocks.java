@@ -3,6 +3,7 @@ package com.seven.malice.enderman;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.monster.EnderMan;
@@ -29,8 +30,12 @@ import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.RepeaterBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.TargetBlock;
+import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 
@@ -109,7 +114,8 @@ public final class HighValueBlocks {
 
     /**
      * Removes the block (and its block entity data, if any), teleports the enderman up to
-     * the configured distance away, and places the block there.
+     * the configured distance away, places the block there, and leaves a mocking sign with
+     * the destination coordinates at the original position when possible.
      */
     public static boolean stealAndRelocate(ServerLevel level, EnderMan enderman, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
@@ -150,9 +156,45 @@ public final class HighValueBlocks {
             }
         }
 
+        placeTheftSign(level, pos, destination);
+
         enderman.teleportTo(destination.getX() + 0.5D, destination.getY() + 1.0D, destination.getZ() + 0.5D);
         enderman.setDeltaMovement(0.0D, 0.0D, 0.0D);
         return true;
+    }
+
+    /**
+     * Leaves a mocking sign at the original position. Standing signs are preferred; if the
+     * block below cannot support one (e.g. a wall-mounted torch was taken), a wall sign is
+     * attached to a solid horizontal neighbour when possible.
+     */
+    private static void placeTheftSign(ServerLevel level, BlockPos pos, BlockPos destination) {
+        BlockState signState = Blocks.OAK_SIGN.defaultBlockState()
+                .setValue(StandingSignBlock.ROTATION, level.random.nextInt(16));
+        if (!signState.canSurvive(level, pos)) {
+            signState = null;
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockState wallSign = Blocks.OAK_WALL_SIGN.defaultBlockState()
+                        .setValue(WallSignBlock.FACING, direction);
+                if (wallSign.canSurvive(level, pos)) {
+                    signState = wallSign;
+                    break;
+                }
+            }
+        }
+        if (signState == null || !level.setBlock(pos, signState, 3)) {
+            return;
+        }
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity instanceof SignBlockEntity sign) {
+            SignText text = sign.getFrontText()
+                    .setMessage(0, Component.literal("杂鱼玩家的东西被偷走啦！～"))
+                    .setMessage(1, Component.literal("猜猜在哪里呢"))
+                    .setMessage(2, Component.literal(destination.getX() + ", " + destination.getY() + ", " + destination.getZ()));
+            sign.setText(text, true);
+            sign.setChanged();
+            level.sendBlockUpdated(pos, signState, signState, 3);
+        }
     }
 
     private static BlockPos findDestination(ServerLevel level, EnderMan enderman) {

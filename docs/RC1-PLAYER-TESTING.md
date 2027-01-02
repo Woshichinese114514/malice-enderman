@@ -1,5 +1,7 @@
 # Malice Enderman 1.2.0-rc1 玩家测试清单
 
+> 历史版本：此清单对应 `1.2.0-rc1`；当前候选版请使用 [RC2-PLAYER-TESTING.md](RC2-PLAYER-TESTING.md)。
+
 感谢参与 `1.2.0-rc1` 测试！本版本新增 **原版捍卫者模式**：空闲末影人会主动攻击并追杀非 `minecraft:` 命名空间的模组生物（敌对优先），同时获得减伤、限伤、亡语等能力。
 
 **测试前请先备份存档。** 遇到问题请到 [GitHub Issues](https://github.com/Woshichinese114514/malice-enderman/issues) 反馈，按文末模板填写能帮助我们更快定位。

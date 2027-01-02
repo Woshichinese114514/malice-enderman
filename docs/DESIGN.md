@@ -89,7 +89,13 @@
   2. 随机方向、8～`highValueTeleportDistance` 格水平距离找落点；
   3. 要求落点可替换、下方方块上表面结实、落点上方 3 格均为空气；
   4. 原位置设为空气，目标位置放置方块，以 `BlockEntity.loadStatic(pos, state, nbt)` 恢复 NBT 并更新坐标字段；
-  5. 末影人传送到目标位置上方，冷却 `highValueCooldownTicks`。
+  5. 原位置调用 `placeTheftSign` 放置嘲讽告示牌（见下）；
+  6. 末影人传送到目标位置上方，冷却 `highValueCooldownTicks`。
+- 嘲讽告示牌（1.2.0-rc2 新增）：
+  - 先尝试立式橡木告示牌（`Blocks.OAK_SIGN`，随机 `StandingSignBlock.ROTATION`），要求 `canSurvive`（下方有结实支撑）；
+  - 否则按水平方向尝试墙挂橡木告示牌（`Blocks.OAK_WALL_SIGN`，要求相邻实心墙面支撑）；仍失败则跳过，不影响搬运结果；
+  - 正面三行分别为 `杂鱼玩家的东西被偷走啦！～`、`猜猜在哪里呢`、`<目的地 x, y, z>`，第四行为空；写入 `SignBlockEntity` 正面 `SignText` 后 `sendBlockUpdated` 同步；
+  - 目标位置放置失败并回滚原方块时不放置告示牌；告示牌是普通橡木告示牌，玩家可以破坏或编辑。
 - 当前不设置末影人手持方块外观。
 
 ### 苦力怕优先
